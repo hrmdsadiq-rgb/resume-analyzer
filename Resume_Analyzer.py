@@ -1,8 +1,32 @@
-import os, re, json, tempfile
+import os, re, json, tempfile, time, hmac
+from collections import defaultdict, deque
 from flask import Flask, request, jsonify, render_template_string
 from werkzeug.utils import secure_filename
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
+# Render sits behind a proxy; this makes request.remote_addr the visitor's real IP
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+
+# Only people who know ACCESS_CODE can use the Gemini-powered features.
+ACCESS_CODE = os.getenv('ACCESS_CODE', '').strip()
+_hits = defaultdict(deque)
+
+def _rate_limited(bucket, limit, window_seconds):
+    ip = request.remote_addr or 'unknown'
+    now = time.time()
+    q = _hits[(bucket, ip)]
+    while q and now - q[0] > window_seconds:
+        q.popleft()
+    if len(q) >= limit:
+        return True
+    q.append(now)
+    return False
+
+def _code_ok(code):
+    if not ACCESS_CODE:
+        return False
+    return hmac.compare_digest((code or '').encode('utf-8'), ACCESS_CODE.encode('utf-8'))
 app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024
 
 ALLOWED = {'pdf', 'docx', 'txt'}
@@ -35,7 +59,7 @@ HTML = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 :root{--g:#138a63;--b:#1467c9;--ink:#17302a;--muted:#66756f;--bg:#f7fbf9;--card:#fff;--line:#dce9e3}*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:var(--ink);background:linear-gradient(135deg,#fff 0,#f5fbf8 55%,#eef6ff 100%)}a{text-decoration:none;color:inherit}.nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:16px 5%;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}.brand{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}.logo{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--g),var(--b));color:white;font-size:13px}.nav nav{display:flex;gap:22px;font-size:14px;color:#47615a}.nav nav a:hover{color:var(--g)}button,.cta{border:0;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer}.cta,.primary{background:linear-gradient(90deg,var(--g),var(--b));color:#fff}.hero{max-width:1180px;margin:0 auto;padding:72px 24px 48px;display:grid;grid-template-columns:1.25fr .75fr;gap:50px;align-items:center}.pill{display:inline-block;padding:8px 12px;border-radius:999px;background:#eaf8f2;color:#08704e;font-size:13px;font-weight:700}.hero h1{font-size:clamp(42px,6vw,72px);line-height:1.02;margin:20px 0}.hero h1 span{background:linear-gradient(90deg,var(--g),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}.hero p{font-size:18px;line-height:1.7;color:var(--muted);max-width:680px;margin-bottom:30px}.hero-card,.panel{background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:24px;box-shadow:0 20px 60px rgba(28,73,57,.08)}.hero-card{padding:30px}.score-ring{width:150px;height:150px;border-radius:50%;margin:0 auto 24px;display:grid;place-items:center;align-content:center;background:conic-gradient(var(--g) 0deg,#e7efeb 0deg);position:relative}.score-ring:after{content:"";position:absolute;width:116px;height:116px;background:white;border-radius:50%}.score-ring strong,.score-ring small{z-index:1}.score-ring strong{font-size:40px}.score-ring small{font-size:10px;color:var(--muted)}.progress,.role-bar{height:9px;background:#e9f0ed;border-radius:99px;overflow:hidden}.progress i,.role-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--g),var(--b));border-radius:inherit;width:0;transition:width .6s ease}.mini-label{font-size:12px;color:var(--muted);margin-bottom:8px}.spark{margin-top:22px;line-height:2;color:#4e675f;font-size:14px}.panel{max-width:1120px;margin:24px auto;padding:30px 32px}.hidden{display:none!important}.section-head{margin-bottom:24px}.eyebrow{color:var(--b);font-weight:800;font-size:12px}.section-head h2{margin:6px 0;font-size:30px}.section-head p{color:var(--muted)}.drop{display:grid;place-items:center;text-align:center;border:2px dashed #bcd7cb;border-radius:20px;padding:40px 20px;cursor:pointer;background:#fbfefc;transition:border-color .2s,background .2s}.drop:hover,.drop.over{border-color:var(--g);background:#f5fcf8}.drop input{display:none}.upload-icon{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;background:#eaf8f2;color:var(--g);font-size:27px}.drop h3{margin:15px 0 5px}.drop p{margin:0;color:var(--muted)}#fileName{margin-top:14px;color:var(--b);font-weight:700}.role-box{margin-top:22px}.role-box label{display:block;font-weight:800}.role-box select,.role-box input,.role-box textarea{width:100%;margin-top:9px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:white}.role-box textarea{resize:vertical;min-height:150px}.role-box p{font-size:13px;color:var(--muted)}.ai-toggle{display:flex;gap:12px;margin:20px 0;padding:15px;border:1px solid var(--line);border-radius:14px;background:#f5fbf8;cursor:pointer}.ai-toggle span{display:flex;flex-direction:column;gap:4px}.ai-toggle small{color:var(--muted);line-height:1.45}.primary{width:100%;font-size:16px}.status{margin-top:16px;font-weight:700;color:var(--b)}.status.err{color:#b3433b}.dashboard{display:grid;grid-template-columns:.7fr 1.3fr;gap:22px}.big-score,.chart-card,.metrics>div,.insight,.recommend,.keywords>div,.ai-summary,.ai-status,.rewrite-result{border:1px solid var(--line);border-radius:18px;background:#fff;padding:22px}.chart-card{position:relative;height:320px}.big-score{text-align:center}.large{width:190px;height:190px}.large:after{width:148px;height:148px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:18px}.metrics>div{text-align:center}.metrics b{display:block;font-size:28px;color:var(--g)}.metrics span{font-size:13px;color:var(--muted)}.keywords,.insights-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}.tag{display:inline-block;margin:4px;padding:6px 9px;border-radius:999px;background:#eaf8f2;color:#08704e;font-size:12px}.tag.miss{background:#fff0ef;color:#a3443c}.badge{display:inline-block;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800}.badge.High{background:#eaf8f2;color:#08704e}.badge.Medium{background:#fff7e6;color:#9a6a00}.badge.Low{background:#fff0ef;color:#a3443c}.insight.good{border-left:5px solid var(--g)}.insight.bad{border-left:5px solid #e36d5c}.insight ul,.recommend ul{padding-left:20px;line-height:1.7}.ai-summary{margin-top:18px;line-height:1.7}.ai-summary h4{margin:14px 0 6px}.ai-status{margin-top:18px;color:var(--muted)}.role-result{display:grid;grid-template-columns:180px 1fr 50px;gap:12px;align-items:center;margin:13px 0}.role-result small{display:block;color:#6b7c75;font-size:12px;margin-top:4px;grid-column:1/4}.method-note{color:var(--muted);font-size:13px;margin-top:16px}footer{text-align:center;padding:40px 20px;color:var(--muted);font-size:13px}@media(max-width:850px){.nav nav{display:none}.hero{grid-template-columns:1fr;padding-top:45px}.panel{margin:18px 12px;padding:24px 18px}.dashboard,.keywords,.insights-grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr}.role-result{grid-template-columns:1fr 1fr}.role-result .role-bar{grid-column:1/3}}
 </style></head><body><header class="nav"><div class="brand"><span class="logo">RA</span>Resume <b>Analyzer</b></div><nav><a href="#upload">Upload Resume</a><a href="#analysis">ATS Analysis</a><a href="#insights">Pros &amp; Cons</a></nav></header>
 <section class="hero"><div><span class="pill">Gemini AI • Privacy-first • Multi-role</span><h1>Turn your resume into a <span>career advantage.</span></h1><p>Analyze PDF, DOCX or TXT resumes against any target career. Get a transparent ATS estimate, strengths, weaknesses, skill gaps and job recommendations.</p><a class="cta" href="#upload">Analyze My Resume →</a></div><div class="hero-card"><div class="score-ring" id="heroRing"><strong id="heroScore">--</strong><small>ATS SCORE</small></div><div class="mini-label">Role match</div><div class="progress"><i id="heroBar"></i></div><div class="spark">✓ Keyword and section analysis<br>✓ Job-description matching<br>✓ Gemini semantic insights</div></div></section>
-<section id="upload" class="panel"><div class="section-head"><span class="eyebrow">01</span><h2>Upload Resume</h2><p>PDF, DOCX or TXT • Maximum 10 MB</p></div><form id="form"><label class="drop" id="drop"><input type="file" id="resume" name="resume" accept=".pdf,.docx,.txt"><div class="upload-icon">↑</div><h3>Drag &amp; drop your resume here</h3><p>or click to browse files</p><span id="fileName">No file selected</span></label><div class="role-box"><label for="role">Target job role</label><input id="role" name="job_role" type="text" required placeholder="Enter any job role (e.g., Mechanical Engineer, Doctor, Java Developer)"><p>Enter any target role. The analyzer evaluates your resume against this role and the optional job description.</p></div><div class="role-box"><label for="jobDescription">Job description <span style="font-weight:400;color:#6a7772">(recommended)</span></label><textarea id="jobDescription" name="job_description" placeholder="Paste the target job description here..."></textarea></div><label class="ai-toggle"><input type="checkbox" id="useAI" checked><span><b>Use Gemini AI semantic analysis</b><small>If enabled, extracted resume text and the job description are sent to Google Gemini. Turn it off for local-only processing.</small></span></label><button class="primary" type="submit">Run ATS + AI Analysis</button></form><div id="status" class="status"></div></section>
+<section id="upload" class="panel"><div class="section-head"><span class="eyebrow">01</span><h2>Upload Resume</h2><p>PDF, DOCX or TXT • Maximum 10 MB</p></div><form id="form"><label class="drop" id="drop"><input type="file" id="resume" name="resume" accept=".pdf,.docx,.txt"><div class="upload-icon">↑</div><h3>Drag &amp; drop your resume here</h3><p>or click to browse files</p><span id="fileName">No file selected</span></label><div class="role-box"><label for="role">Target job role</label><input id="role" name="job_role" type="text" required placeholder="Enter any job role (e.g., Mechanical Engineer, Doctor, Java Developer)"><p>Enter any target role. The analyzer evaluates your resume against this role and the optional job description.</p></div><div class="role-box"><label for="jobDescription">Job description <span style="font-weight:400;color:#6a7772">(recommended)</span></label><textarea id="jobDescription" name="job_description" placeholder="Paste the target job description here..."></textarea></div><div class="role-box"><label for="accessCode">Access code <span style="font-weight:400;color:#6a7772">(required for Gemini AI features)</span></label><input id="accessCode" name="access_code" type="password" autocomplete="off" placeholder="Enter access code to use Gemini AI"><p>Without a code you still get the full local ATS analysis. Ask the site owner for a code to unlock AI insights and resume rewriting.</p></div><label class="ai-toggle"><input type="checkbox" id="useAI" checked><span><b>Use Gemini AI semantic analysis</b><small>If enabled, extracted resume text and the job description are sent to Google Gemini. Turn it off for local-only processing.</small></span></label><button class="primary" type="submit">Run ATS + AI Analysis</button></form><div id="status" class="status"></div></section>
 <section id="analysis" class="panel hidden"><div class="section-head"><span class="eyebrow">02</span><h2>ATS Analysis</h2><p id="analysisSub"></p></div><div class="dashboard"><div class="big-score"><div class="score-ring large" id="scoreRing"><strong id="score">0</strong><small>/ 100</small></div><h3 id="grade">Ready to analyze</h3><p>Transparent local ATS compatibility</p></div><div class="chart-card"><canvas id="atsChart"></canvas></div></div><div class="metrics"><div><b id="kw">0%</b><span>Keyword Match</span></div><div><b id="sec">0%</b><span>Section Quality</span></div><div><b id="length">—</b><span>Resume Length</span></div></div><div class="keywords"><div><h3>Matched keywords</h3><div id="matched"></div></div><div><h3>Missing keywords</h3><div id="missing"></div></div></div><p class="method-note" id="method"></p></section>
 <section id="insights" class="panel hidden"><div class="section-head"><span class="eyebrow">03</span><h2>Pros, Cons &amp; Job Recommendations</h2><p>Local recommendations based on detected resume content.</p></div><div class="insights-grid"><div class="insight good"><h3>✓ Strengths</h3><ul id="pros"></ul></div><div class="insight bad"><h3>! Improve</h3><ul id="cons"></ul></div></div><div class="recommend" style="margin-top:18px"><h3>Recommended job roles</h3><div id="roles"></div></div></section>
 <section id="ai" class="panel hidden"><div class="section-head"><span class="eyebrow">04</span><h2>Gemini AI Insights</h2><p>Semantic analysis of your resume against the target role.</p></div><div id="aiBody"></div></section>
@@ -127,7 +151,7 @@ $('rewriteBtn').addEventListener('click',async()=>{
   st.textContent='Gemini is rewriting your resume…';
   try{
     const r=await fetch('/rewrite-resume',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({resume_text:window.latestResumeText,job_role:window.latestAnalysis.target_role,
+      body:JSON.stringify({access_code:$('accessCode').value,resume_text:window.latestResumeText,job_role:window.latestAnalysis.target_role,
       job_description:$('jobDescription').value||'',analysis:window.latestAnalysis})});
     const d=await r.json();
     if(!r.ok)throw new Error((d.error||('Server error ('+r.status+')'))+(d.details?' — '+d.details:''));
@@ -318,10 +342,13 @@ def home():
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
+    if _rate_limited('analyze', 20, 3600):
+        return jsonify({'error': 'Too many requests. Please try again later.'}), 429
     f = request.files.get('resume')
     role = request.form.get('job_role', '').strip() or 'General'
     jd = request.form.get('job_description', '').strip()
-    use_ai = request.form.get('use_ai', 'true').lower() == 'true'
+    ai_requested = request.form.get('use_ai', 'true').lower() == 'true'
+    use_ai = ai_requested and _code_ok(request.form.get('access_code'))
     if not f or not f.filename:
         return jsonify({'error': 'Please upload a resume.'}), 400
     ext = f.filename.rsplit('.', 1)[-1].lower() if '.' in f.filename else ''
@@ -342,7 +369,12 @@ def analyze():
         result['filename'] = secure_filename(f.filename)
         result['resume_text'] = text
         result['target_role'] = role
-        result['ai_analysis'] = gemini(text, role, jd) if use_ai else {'enabled': False, 'message': 'AI analysis was disabled for this analysis.'}
+        if use_ai:
+            result['ai_analysis'] = gemini(text, role, jd)
+        elif ai_requested:
+            result['ai_analysis'] = {'enabled': False, 'message': 'Gemini AI features need a valid access code. The local ATS analysis is shown above.'}
+        else:
+            result['ai_analysis'] = {'enabled': False, 'message': 'AI analysis was disabled for this analysis.'}
         return jsonify(result)
     finally:
         if path:
@@ -353,6 +385,10 @@ def analyze():
 
 @app.route('/rewrite-resume', methods=['POST'])
 def rewrite_resume():
+    if _rate_limited('rewrite', 10, 3600):
+        return jsonify({'error': 'Too many requests. Please try again later.'}), 429
+    if not _code_ok((request.get_json(silent=True) or {}).get('access_code')):
+        return jsonify({'error': 'A valid access code is required to rewrite resumes with Gemini.'}), 403
     api_key = os.getenv('GEMINI_API_KEY')
     if not api_key:
         return jsonify({'error': 'Gemini is not enabled. Set GEMINI_API_KEY first.'}), 400
@@ -394,4 +430,5 @@ if __name__ == '__main__':
     print('\nResume Analyzer starting...')
     print('Open http://127.0.0.1:5000')
     print('Gemini AI:', 'ENABLED' if os.getenv('GEMINI_API_KEY') else 'DISABLED (set GEMINI_API_KEY)')
+    print('Access code:', 'SET' if ACCESS_CODE else 'NOT SET (AI features locked, set ACCESS_CODE)')
     app.run(debug=True)
