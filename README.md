@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/2f2b59e9-5c22-4808-b2b4-ebecfe449c46
+
 # Resume Analyzer
 
 Flask app that scores a resume for ATS readiness and uses Google Gemini for semantic analysis and resume rewriting.
