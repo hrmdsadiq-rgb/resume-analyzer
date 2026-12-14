@@ -4,12 +4,12 @@ https://github.com/user-attachments/assets/2f2b59e9-5c22-4808-b2b4-ebecfe449c46
 
 ## Run locally
 
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-set GEMINI_API_KEY=your-gemini-key
-set ACCESS_CODE=choose-a-secret-code
-python Resume_Analyzer.py
+-python -m venv venv
+-venv\Scripts\activate
+-pip install -r requirements.txt
+-set GEMINI_API_KEY=your-gemini-key
+-set ACCESS_CODE=choose-a-secret-code
+-python Resume_Analyzer.py
 
 Open http://127.0.0.1:5000
 
@@ -24,3 +24,8 @@ live demo, contact me for a code.
 - Build command: pip install -r requirements.txt
 - Start command: gunicorn Resume_Analyzer:app --timeout 120
 - Environment variables: GEMINI_API_KEY, ACCESS_CODE
+
+## Contact 
+
+- mail : hrmdsadiq@gmail.com
+- Linkedin : https://www.linkedin.com/in/mohammedsadiqhr
