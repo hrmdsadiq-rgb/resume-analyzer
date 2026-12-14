@@ -2,24 +2,25 @@
 
 https://github.com/user-attachments/assets/2f2b59e9-5c22-4808-b2b4-ebecfe449c46
 
-# Resume Analyzer
-
-Flask app that scores a resume for ATS readiness and uses Google Gemini for semantic analysis and resume rewriting.
-
 ## Run locally
 
-```bash
 python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
+venv\Scripts\activate
 pip install -r requirements.txt
-export GEMINI_API_KEY="your-key"  # Windows (cmd): set GEMINI_API_KEY=your-key
+set GEMINI_API_KEY=your-gemini-key
+set ACCESS_CODE=choose-a-secret-code
 python Resume_Analyzer.py
-```
 
 Open http://127.0.0.1:5000
 
+## AI features and access code
+
+The local ATS analysis is open to everyone. Gemini AI insights and resume rewriting
+require an access code, which protects the API quota. To try the AI features on the
+live demo, contact me for a code.
+
 ## Deploy (Render)
 
-- Build command: `pip install -r requirements.txt`
-- Start command: `gunicorn Resume_Analyzer:app`
-- Environment variable: `GEMINI_API_KEY`
+- Build command: pip install -r requirements.txt
+- Start command: gunicorn Resume_Analyzer:app --timeout 120
+- Environment variables: GEMINI_API_KEY, ACCESS_CODE
